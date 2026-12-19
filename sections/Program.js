@@ -9,7 +9,7 @@ const Program = () => (
       <a className='target' id='program'/>
       <h2 className='display-4 anchor mb-3'>Program</h2>
       <p>
-          TBA...
+        TBA...
       </p>
     </Container>
 )
