@@ -7,6 +7,7 @@ import {
   Image,
   StyleSheet,
 } from '@react-pdf/renderer'
+import { fitNames, keepWordsWhole } from './fitNames'
 
 const A4 = { w: 595.28, h: 841.89 }
 
@@ -19,56 +20,99 @@ const COLORS = {
   paper: '#ffffff',
 }
 
+// Shared by the styles and by chairColumnWidth(), which must agree.
+const OUTER_BORDER = 1.5
+const INNER_BORDER = 0.6
+const CHAIR_PAD = 8
+
 const METRICS = {
   portrait: {
     pageW: A4.w,
     pageH: A4.h,
-    minHeight: A4.h,
-    nameMaxW: 440,
+    nameMaxW: 470,
     pagePad: 22,
     framePad: 6,
-    padH: 46,
-    padV: 36,
+    padH: 30,
+    padV: 40,
     logoW: 150,
-    logoH: 55,
-    conference: 30,
-    track: 14,
-    topic: 12.5,
-    title: 20,
-    dividerW: 200,
-    intro: 13,
-    name: 38,
-    body: 12.5,
-    bodyW: '86%',
-    chairLabel: 12,
+    logoH: 66,
+    logoGap: 8,
+    conference: 42,
+    headingGap: 8,
+    track: 18,
+    topic: 15,
+    title: 29,
+    dividerW: 240,
+    intro: 16,
+    name: 44,
+    nameMin: 26,
+    body: 14.5,
+    bodyW: '100%',
+    chairLabel: 13,
     chairName: 15,
-    sigImgH: 40,
+    chairNameMin: 10.5,
+    maxChairRows: 3,
+    sigImgH: 36,
     corner: 26,
   },
   landscape: {
     pageW: A4.h,
     pageH: A4.w,
-    nameMaxW: 650,
+    nameMaxW: 690,
     pagePad: 20,
     framePad: 5,
-    padH: 60,
+    padH: 40,
     padV: 22,
     logoW: 150,
-    logoH: 55,
-    conference: 25,
-    track: 12,
-    topic: 11,
-    title: 17,
-    dividerW: 180,
-    intro: 11,
-    name: 32,
-    body: 10.5,
-    bodyW: '76%',
-    chairLabel: 10.5,
-    chairName: 13,
-    sigImgH: 28,
+    logoH: 60,
+    logoGap: -54, // the heading sits beside the logo, not below it
+    conference: 36,
+    headingGap: 8,
+    track: 19,
+    topic: 15.5,
+    title: 26,
+    dividerW: 220,
+    intro: 14.5,
+    name: 42,
+    nameMin: 26,
+    body: 15.5,
+    bodyW: '90%',
+    chairLabel: 12.5,
+    chairName: 14,
+    chairNameMin: 10.5,
+    maxChairRows: 2,
+    sigImgH: 30,
     corner: 20,
   },
+}
+
+// Width of one chair's column when `perRow` chairs share a row.
+const chairColumnWidth = (m, perRow) => {
+  const inset = m.pagePad + OUTER_BORDER + m.framePad + INNER_BORDER + m.padH
+  return (m.pageW - 2 * inset) / perRow
+}
+
+// Arranges the chairs in as few rows as keep their names at a readable size.
+// More than maxChairRows would not fit on an A4 page when everybody signs.
+const layoutChairs = (chairs, m) => {
+  for (let rowCount = 1; ; rowCount += 1) {
+    const perRow = Math.max(1, Math.ceil(chairs.length / rowCount))
+    const columnWidth = chairColumnWidth(m, perRow)
+    const { fontSize, names } = fitNames(chairs, {
+      maxSize: m.chairName,
+      minSize: m.chairNameMin,
+      maxWidth: columnWidth - 2 * CHAIR_PAD,
+    })
+
+    if (fontSize >= m.chairNameMin || perRow === 1 || rowCount === m.maxChairRows) {
+      const entries = chairs.map((chair, i) => ({ chair, name: names[i] }))
+      const rows = []
+      for (let i = 0; i < entries.length; i += perRow) {
+        rows.push(entries.slice(i, i + perRow))
+      }
+      return { rows, fontSize, columnWidth }
+    }
+  }
 }
 
 const createStyles = (m) =>
@@ -76,7 +120,8 @@ const createStyles = (m) =>
     page: {
       width: m.pageW,
       height: m.pageH,
-      ...(m.minHeight ? { minHeight: m.minHeight } : {}),
+      // react-pdf drops `height` when wrap={false}; minHeight keeps the page A4
+      minHeight: m.pageH,
       padding: m.pagePad,
       fontFamily: 'NotoSans',
       backgroundColor: COLORS.paper,
@@ -85,13 +130,13 @@ const createStyles = (m) =>
     // Frame
     outerFrame: {
       flex: 1,
-      borderWidth: 1.5,
+      borderWidth: OUTER_BORDER,
       borderColor: COLORS.navy,
       padding: m.framePad,
     },
     innerFrame: {
       flex: 1,
-      borderWidth: 0.6,
+      borderWidth: INNER_BORDER,
       borderColor: COLORS.gold,
       paddingHorizontal: m.padH,
       paddingVertical: m.padV,
@@ -111,6 +156,7 @@ const createStyles = (m) =>
       justifyContent: 'flex-start',
       marginLeft: 34 - m.padH,
       marginTop: -6,
+      marginBottom: m.logoGap,
     },
     logo: {
       width: m.logoW,
@@ -133,14 +179,14 @@ const createStyles = (m) =>
       color: COLORS.navy,
       textAlign: 'center',
       lineHeight: 1.35,
-      marginTop: 6,
+      marginTop: m.headingGap,
     },
     topicTitle: {
       fontSize: m.topic,
       color: COLORS.slate,
       textAlign: 'center',
       lineHeight: 1.35,
-      marginTop: 1,
+      marginTop: 2,
     },
 
     // Certificate title
@@ -172,6 +218,7 @@ const createStyles = (m) =>
       fontWeight: 700,
       color: COLORS.navyDeep,
       textAlign: 'center',
+      lineHeight: 1.2,
     },
     body: {
       fontSize: m.body,
@@ -210,10 +257,9 @@ const createStyles = (m) =>
       width: '100%',
     },
     chair: {
-      flex: 1,
       alignItems: 'center',
       justifyContent: 'flex-end',
-      paddingHorizontal: 8,
+      paddingHorizontal: CHAIR_PAD,
     },
     signatureImage: {
       width: '80%',
@@ -245,18 +291,18 @@ const STYLES = {
   landscape: createStyles(METRICS.landscape),
 }
 
-const PORTRAIT_BODY =
-  'In recognition of your valuable service\nas a member of the Program Committee\nfor the LASD track at the 34th International Conference\non Information Systems Development,\nheld in Prague, Czechia, September 2–4, 2026.'
-
 const CertificateDocument = ({ data }) => {
   const orientation = data.orientation === 'landscape' ? 'landscape' : 'portrait'
   const styles = STYLES[orientation]
   const m = METRICS[orientation]
-  const bodyText = orientation === 'portrait' ? PORTRAIT_BODY : data.body
-  // Shrink long names so they stay on one line (~0.6em per bold character)
-  const nameLen = (data.displayName || '').length || 1
-  const nameSize = Math.min(m.name, m.nameMaxW / (nameLen * 0.6))
   const chairs = data.chairs || []
+  // Long names shrink, then wrap between first and last name, never inside one
+  const recipientFit = fitNames([data.recipient || { name: data.displayName }], {
+    maxSize: m.name,
+    minSize: m.nameMin,
+    maxWidth: m.nameMaxW,
+  })
+  const chairLayout = layoutChairs(chairs, m)
   const signatories = data.signatories || []
   const logoPath = (data.logoPaths || [])[0]
 
@@ -273,34 +319,46 @@ const CertificateDocument = ({ data }) => {
             <View style={[styles.corner, styles.cornerBL]} />
             <View style={[styles.corner, styles.cornerBR]} />
 
-            {/* 1 · Logo (upper left) */}
-            <View style={styles.logoRow}>
-              {logoPath && <Image src={logoPath} style={styles.logo} />}
-            </View>
-
-            {/* 2 · Conference identity */}
+            {/* 1 · Logo (upper left) and conference identity */}
             <View style={styles.heading}>
+              {logoPath && (
+                <View style={styles.logoRow}>
+                  <Image src={logoPath} style={styles.logo} />
+                </View>
+              )}
               <Text style={styles.conferenceTitle}>{data.conferenceTitle}</Text>
-              <Text style={styles.trackTitle}>{data.trackTitle}</Text>
-              <Text style={styles.topicTitle}>{data.topicTitle}</Text>
+              <Text style={styles.trackTitle} hyphenationCallback={keepWordsWhole}>
+                {data.trackTitle}
+              </Text>
+              <Text style={styles.topicTitle} hyphenationCallback={keepWordsWhole}>
+                {data.topicTitle}
+              </Text>
+              {data.dateAndPlace && (
+                <Text style={styles.topicTitle}>{data.dateAndPlace}</Text>
+              )}
             </View>
 
-            {/* 3 · Certificate title */}
+            {/* 2 · Certificate title */}
             <View style={styles.titleBlock}>
               <Text style={styles.title}>{data.title}</Text>
               <View style={styles.divider} />
             </View>
 
-            {/* 4 · Recipient */}
+            {/* 3 · Recipient */}
             <View style={styles.recipient}>
               <Text style={styles.intro}>{data.intro}</Text>
-              <Text style={[styles.name, { fontSize: nameSize }]}>
-                {data.displayName}
+              <Text
+                style={[styles.name, { fontSize: recipientFit.fontSize }]}
+                hyphenationCallback={keepWordsWhole}
+              >
+                {recipientFit.names[0]}
               </Text>
-              <Text style={styles.body}>{bodyText}</Text>
+              <Text style={styles.body} hyphenationCallback={keepWordsWhole}>
+                {data.body}
+              </Text>
             </View>
 
-            {/* 5 · Track chairs */}
+            {/* 4 · Track chairs */}
             <View style={styles.chairSection}>
               <View style={styles.chairHeader}>
                 <View style={styles.chairRule} />
@@ -308,12 +366,18 @@ const CertificateDocument = ({ data }) => {
                 <View style={styles.chairRule} />
               </View>
 
-              <View style={styles.chairRow}>
-                {chairs.map((chair) => {
-                  const sig = signatureFor(chair)
-                  return (
-                    <React.Fragment key={chair.name}>
-                      <View style={styles.chair}>
+              {chairLayout.rows.map((row, rowIndex) => (
+                <View
+                  key={rowIndex}
+                  style={[styles.chairRow, { marginTop: rowIndex === 0 ? 0 : 8 }]}
+                >
+                  {row.map(({ chair, name }) => {
+                    const sig = signatureFor(chair)
+                    return (
+                      <View
+                        key={chair.name}
+                        style={[styles.chair, { width: chairLayout.columnWidth }]}
+                      >
                         {sig && (
                           <>
                             <Image src={sig.signatureImage} style={styles.signatureImage} />
@@ -321,17 +385,22 @@ const CertificateDocument = ({ data }) => {
                             <View style={styles.signatureLine} />
                           </>
                         )}
-                        <Text style={styles.chairName}>{chair.name}</Text>
+                        <Text
+                          style={[styles.chairName, { fontSize: chairLayout.fontSize }]}
+                          hyphenationCallback={keepWordsWhole}
+                        >
+                          {name}
+                        </Text>
                         {/* {sig && (
                           <Text style={styles.chairTitle}>
                             {sig.title || 'Track Chair'}
                           </Text>
                         )} */}
                       </View>
-                    </React.Fragment>
-                  )
-                })}
-              </View>
+                    )
+                  })}
+                </View>
+              ))}
             </View>
           </View>
         </View>
