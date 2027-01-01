@@ -40,10 +40,7 @@
       ],
 
       "certificate": {
-        "enabled": true,
-        "title": "Certificate of Appreciation",
-        "intro": "Presented to",
-        "body": "For outstanding service as a Program Committee member"
+        "enabled": true
       },
 
       "navigation": [

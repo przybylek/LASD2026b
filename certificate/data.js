@@ -4,6 +4,12 @@ import { readCsv, readJson } from '../utils'
 const EDITION_PATH = './data/edition.json'
 const COMMITTEE_PATH = './data/committee.csv'
 const CHAIRS_PATH = './data/chairs.csv'
+// The same for every edition; anything edition-specific comes from edition.json
+const CERTIFICATE_TEXT = {
+  title: 'Certificate of Appreciation',
+  intro: 'Presented to',
+  body: 'For outstanding service as a Program Committee member',
+}
 const LOGO_BY_HOST = {
   ISD: '/ais.png',
   SAC: '/ACM_logo.png',
@@ -97,13 +103,11 @@ export function buildCertificateViewModel(member, edition, orientation = 'portra
   }))
 
   return {
-    title: cert.title,
+    ...CERTIFICATE_TEXT,
     conferenceTitle: `${edition.series}@${edition.host.name}'${String(edition.year).slice(-2)}`,
     trackTitle: `Track on ${edition.seriesFullName}`,
     topicTitle: `at the ${edition.host.fullName}`,
     dateAndPlace: dateAndPlace(edition),
-    intro: cert.intro,
-    body: cert.body,
     displayName,
     recipient: { firstName: member.firstName, lastName: member.lastName },
     orientation,
